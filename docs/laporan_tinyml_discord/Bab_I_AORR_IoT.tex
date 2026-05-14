@@ -1,0 +1,90 @@
+\documentclass[12pt,a4paper]{article}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[bahasa]{babel}
+\usepackage{amsmath,amssymb}
+\usepackage{geometry}
+\usepackage{setspace}
+\usepackage{fancyhdr}
+\usepackage{hyperref}
+\usepackage{enumitem}
+
+\geometry{margin=2.5cm}
+\onehalfspacing
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\footnotesize BAB I -- AORR-IoT}
+\fancyhead[R]{\footnotesize \thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+\setlist[itemize]{leftmargin=1.8cm}
+
+\begin{document}
+
+\begin{center}
+\textbf{BAB I}\\
+\textbf{PENDAHULUAN}
+\end{center}
+
+\section*{1.1 Latar Belakang}
+\addcontentsline{toc}{section}{1.1 Latar Belakang}
+
+Penjadwalan proses merupakan komponen fundamental dalam sistem operasi yang menentukan urutan dan durasi eksekusi setiap proses pada unit pemrosesan sentral (CPU). Kualitas algoritma penjadwalan berdampak langsung terhadap responsivitas sistem, \textit{throughput}, dan efisiensi penggunaan sumber daya komputasi. Di antara berbagai pendekatan yang telah dikembangkan, \textit{Round Robin} (RR) klasik menjadi salah satu yang paling banyak digunakan karena sifatnya yang adil dan deterministik: setiap proses mendapat jatah eksekusi sebesar nilai \textit{quantum} tetap, kemudian dikembalikan ke antrian apabila belum selesai. Meskipun sederhana, pemilihan nilai \textit{quantum} yang tidak tepat menimbulkan masalah serius --- \textit{quantum} terlalu kecil memperbanyak \textit{context switch} dan meningkatkan \textit{overhead}, sedangkan \textit{quantum} terlalu besar mendegradasi sistem menjadi menyerupai \textit{First-Come First-Served} (FCFS) yang menurunkan responsivitas terhadap proses-proses pendek.
+
+Sejumlah penelitian telah mengusulkan varian \textit{Round Robin} dengan \textit{quantum} dinamis untuk mengatasi keterbatasan tersebut. Penelitian-penelitian terdahulu menunjukkan bahwa penyesuaian \textit{quantum} berdasarkan karakteristik proses aktif dapat menurunkan \textit{Average Waiting Time} (AWT) dan \textit{Average Turnaround Time} (ATT) dibandingkan RR klasik. Namun, sebagian besar pendekatan masih menggunakan statistik tunggal seperti \textit{mean} saja atau \textit{median} saja, sehingga rentan terhadap distribusi \textit{burst time} yang heterogen. Selain itu, mayoritas eksperimen masih dilakukan dalam lingkungan simulasi komputer konvensional atau \textit{cloud computing}, belum banyak yang divalidasi secara langsung pada perangkat \textit{embedded system} dengan sumber daya terbatas.
+
+Untuk mengatasi keterbatasan tersebut, penelitian ini mengembangkan \textit{Adaptive Optimized Round Robin} (AORR) yang menggunakan \textit{quantum} dinamis hasil kombinasi \textit{median} dan \textit{mean} sisa waktu eksekusi seluruh proses aktif dalam antrian. Secara matematis, nilai \textit{quantum} AORR dinyatakan sebagai $Q = \mathrm{constrain}(\lfloor(\mathrm{median}+\mathrm{mean})/2\rfloor, 2, 8)$, dengan waktu eksekusi setiap proses diperluas oleh \textit{completion bonus} sebesar $\lfloor\sqrt{Q}\rfloor$ sehingga proses-proses berukuran kecil dapat diselesaikan lebih cepat dan fragmentasi eksekusi dapat ditekan. Pendekatan ini lebih robust terhadap distribusi \textit{burst time} yang beragam karena menggabungkan ketahanan statistik \textit{median} terhadap \textit{outlier} dengan sensitivitas \textit{mean} terhadap beban total sistem.
+
+Seiring berkembangnya paradigma \textit{Internet of Things} (IoT), implementasi algoritma penjadwalan pada perangkat mikrokontroler bertenaga rendah menjadi semakin relevan. ESP32 merupakan \textit{System-on-Chip} (SoC) produksi Espressif Systems yang dilengkapi prosesor dual-core Xtensa LX6, Wi-Fi, dan Bluetooth terintegrasi, sehingga cocok untuk eksperimen komputasi \textit{edge}. Dengan dukungan Arduino dan FreeRTOS, ESP32 dapat menjalankan logika penjadwalan, komunikasi jaringan, dan antarmuka lokal secara bersamaan. Hal ini menjadikan ESP32 sebagai platform yang layak untuk menguji kelayakan algoritma AORR dalam kondisi sumber daya memori dan flash yang lebih ketat dibandingkan komputer umum.
+
+Perkembangan \textit{TinyML} membuka peluang baru dalam integrasi kecerdasan buatan pada perangkat \textit{edge}. TinyML memungkinkan model \textit{machine learning} berukuran kecil dieksekusi langsung pada mikrokontroler dengan konsumsi daya rendah, tanpa ketergantungan pada server eksternal saat inferensi. Dalam penelitian ini, TinyML dimanfaatkan untuk memprediksi nilai \textit{quantum} optimal berdasarkan \textit{state scheduler} aktif, yaitu jumlah proses aktif, median \textit{remaining time}, mean \textit{remaining time}, dan nilai maksimum \textit{remaining time}. Dengan demikian, sistem tidak hanya menjalankan formula baseline, tetapi juga menyiapkan jalur menuju \textit{scheduler} adaptif berbasis pembelajaran mesin yang dapat dieksekusi langsung di perangkat.
+
+Dari sisi telemetri, pengiriman metrik hasil eksekusi \textit{scheduler} ke layanan eksternal merupakan komponen penting dalam ekosistem IoT. Pada banyak penelitian IoT, protokol MQTT dipakai sebagai standar karena sifatnya yang ringan dan berbasis \textit{publish-subscribe}. Namun, pada lingkungan simulasi seperti Wokwi, konfigurasi broker MQTT membutuhkan infrastruktur tambahan seperti \textit{broker}, \textit{topic}, dan \textit{port forwarding}. Untuk menyederhanakan implementasi tanpa menghilangkan karakteristik IoT, penelitian ini menggunakan Discord Webhook berbasis HTTP POST sebagai kanal telemetri. Pendekatan ini tetap memenuhi pola IoT karena perangkat ESP32 sebagai \textit{edge device} mengirim data hasil eksekusi ke endpoint cloud melalui jaringan Wi-Fi, lalu hasil dapat dipantau secara jarak jauh pada kanal Discord.
+
+Berdasarkan kajian literatur dan kebutuhan sistem, terdapat dua celah metodologis utama. Pertama, belum banyak penelitian yang mengimplementasikan dan memvalidasi AORR dengan \textit{quantum} dinamis secara langsung pada mikrokontroler ESP32. Kedua, integrasi prediksi \textit{quantum} berbasis TinyML, telemetri IoT berbasis webhook, dan eksekusi \textit{scheduler} pada satu perangkat yang sama masih jarang dibahas secara terpadu. Oleh karena itu, \textit{novelty} penelitian ini terletak pada integrasi tiga komponen sekaligus --- AORR dengan \textit{dynamic quantum}, TinyML \textit{quantum predictor} berbasis TensorFlow Lite Micro, dan telemetri IoT berbasis Discord Webhook --- dalam satu sistem terpadu yang diimplementasikan dan divalidasi pada ESP32 DevKit V1 menggunakan simulator Wokwi.
+
+\section*{1.2 Rumusan Masalah}
+\addcontentsline{toc}{section}{1.2 Rumusan Masalah}
+
+Berdasarkan latar belakang yang telah dipaparkan, penelitian ini merumuskan permasalahan sebagai berikut:
+
+\begin{itemize}
+    \item Bagaimana mengimplementasikan algoritma \textit{Adaptive Optimized Round Robin} (AORR) dengan \textit{quantum} dinamis pada mikrokontroler ESP32 DevKit V1 menggunakan \textit{framework} Arduino via PlatformIO dan memvalidasinya pada simulator Wokwi?
+    \item Bagaimana membangun \textit{pipeline} TinyML \textit{quantum predictor} berbasis TensorFlow Lite Micro yang mampu memprediksi nilai \textit{quantum} optimal berdasarkan \textit{state scheduler} aktif secara \textit{real-time} pada perangkat ESP32?
+    \item Bagaimana mengintegrasikan telemetri IoT berbasis Discord Webhook sebagai mekanisme pengiriman metrik hasil eksekusi \textit{scheduler} dari ESP32 ke layanan eksternal dalam lingkungan simulasi Wokwi?
+    \item Bagaimana performa sistem AORR-IoT yang telah dibangun, ditinjau dari metrik AWT, ATT, jumlah \textit{context switch}, serta akurasi model TinyML pada dua skenario dataset yang berbeda?
+\end{itemize}
+
+\section*{1.3 Batasan Masalah}
+\addcontentsline{toc}{section}{1.3 Batasan Masalah}
+
+Untuk menjaga fokus penelitian, ruang lingkup dibatasi pada hal-hal berikut:
+
+\begin{itemize}
+    \item Platform yang digunakan adalah ESP32 DevKit V1 dengan \textit{framework} Arduino melalui PlatformIO, dan validasi dilakukan sepenuhnya pada simulator Wokwi tanpa pengujian pada perangkat keras fisik.
+    \item Dataset TinyML yang digunakan merupakan dataset sintetis yang dibangkitkan dari hasil simulasi \textit{scheduler} AORR, bukan dataset sensor fisik dari lingkungan nyata, karena permasalahan yang dipelajari adalah prediksi \textit{quantum} penjadwalan, bukan pembacaan sensor.
+    \item Nilai \textit{quantum} dibatasi dalam rentang 2 hingga 8 ms sesuai formula AORR, dan model TinyML diklasifikasikan ke dalam 7 kelas \textit{quantum} (Q2--Q8) dengan arsitektur jaringan saraf tiruan dangkal: Dense(16, ReLU) -- Dense(16, ReLU) -- Dense(7, Softmax).
+    \item Telemetri IoT hanya menggunakan Discord Webhook berbasis HTTP POST dan tidak mencakup implementasi MQTT, CoAP, maupun protokol IoT lainnya.
+    \item Dataset baseline yang digunakan untuk evaluasi \textit{scheduler} terbatas pada sepuluh proses (P1--P10) dengan \textit{burst time} yang telah ditentukan, karena penelitian ini berfokus pada validasi fungsional sistem, bukan pada skalabilitas penjadwalan skala besar.
+\end{itemize}
+
+\section*{1.4 Tujuan Penelitian}
+\addcontentsline{toc}{section}{1.4 Tujuan Penelitian}
+
+Tujuan yang ingin dicapai dalam penelitian ini adalah sebagai berikut:
+
+\begin{itemize}
+    \item Mengimplementasikan algoritma AORR dengan mekanisme \textit{quantum} dinamis pada ESP32 DevKit V1 dan memvalidasi hasil eksekusinya, mencakup AWT, ATT, jumlah \textit{context switch}, dan total waktu menggunakan simulator Wokwi.
+    \item Membangun \textit{pipeline} TinyML secara menyeluruh -- mulai dari pembangkitan dataset sintetis, pelatihan model, konversi ke format TensorFlow Lite Micro, hingga inferensi \textit{real-time} pada ESP32 -- untuk memprediksi nilai \textit{quantum} optimal berdasarkan \textit{state scheduler} aktif.
+    \item Mengimplementasikan modul telemetri IoT berbasis Discord Webhook yang mengirimkan metrik hasil eksekusi \textit{scheduler} secara otomatis ke kanal Discord setiap kali proses selesai dan pada akhir seluruh siklus penjadwalan.
+    \item Mengevaluasi performa sistem secara komprehensif, mencakup metrik penjadwalan baseline P1--P10, akurasi model TinyML pada skenario dataset formula deterministik maupun dataset \textit{bruteforce} \textit{1-step lookahead}, serta penggunaan sumber daya perangkat (RAM dan Flash) pada ESP32.
+\end{itemize}
+
+\section*{1.5 Manfaat Penelitian}
+\addcontentsline{toc}{section}{1.5 Manfaat Penelitian}
+
+Secara teoritis, penelitian ini berkontribusi pada pengembangan metodologi penjadwalan adaptif berbasis \textit{machine learning} pada perangkat \textit{edge} terkonstrain, khususnya dengan mendemonstrasikan bahwa prediksi \textit{quantum} berbasis TinyML dapat diintegrasikan ke dalam siklus AORR secara teknis terverifikasi pada mikrokontroler ESP32. Penelitian ini juga mengisi gap literatur terkait perbandingan dua paradigma pelabelan dataset --- formula deterministik dan \textit{bruteforce 1-step lookahead} --- yang memberikan perspektif baru mengenai kompleksitas prediksi \textit{quantum} adaptif sebagai dasar pengembangan pendekatan \textit{multi-step} di masa mendatang.
+
+Secara praktis, \textit{pipeline} TinyML yang dibangun dari nol dalam penelitian ini --- mulai dari pembangkitan dataset, pelatihan, konversi, hingga inferensi \textit{on-device} --- dapat menjadi \textit{template} yang direplikasi untuk berbagai kasus implementasi \textit{machine learning} pada perangkat \textit{edge} lainnya. Selain itu, penggunaan Discord Webhook sebagai kanal telemetri menyediakan solusi monitoring IoT yang ekonomis dan mudah dikonfigurasi untuk lingkungan pengembangan dan simulasi ketika infrastruktur \textit{broker} belum tersedia.
+
+\end{document}

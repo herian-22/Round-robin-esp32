@@ -1,0 +1,442 @@
+\documentclass[12pt,a4paper]{article}
+
+% ============================================
+% Packages
+% ============================================
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[bahasa]{babel}
+\usepackage{amsmath, amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{float}
+\usepackage{geometry}
+\usepackage{hyperref}
+\usepackage{listings}
+\usepackage{xcolor}
+\usepackage{caption}
+\usepackage{subcaption}
+\usepackage{algorithm}
+\usepackage{algpseudocode}
+\usepackage{setspace}
+\usepackage{fancyhdr}
+\usepackage{titlesec}
+
+\geometry{margin=2.5cm}
+\onehalfspacing
+
+% ============================================
+% Code listing style
+% ============================================
+\lstdefinestyle{cppstyle}{
+    language=C++,
+    basicstyle=\footnotesize\ttfamily,
+    keywordstyle=\color{blue}\bfseries,
+    commentstyle=\color{gray}\itshape,
+    stringstyle=\color{red},
+    numberstyle=\tiny\color{gray},
+    numbers=left,
+    numbersep=5pt,
+    frame=single,
+    breaklines=true,
+    tabsize=2,
+    showstringspaces=false,
+    captionpos=b
+}
+
+\lstdefinestyle{pythonstyle}{
+    language=Python,
+    basicstyle=\footnotesize\ttfamily,
+    keywordstyle=\color{blue}\bfseries,
+    commentstyle=\color{gray}\itshape,
+    stringstyle=\color{orange},
+    numberstyle=\tiny\color{gray},
+    numbers=left,
+    numbersep=5pt,
+    frame=single,
+    breaklines=true,
+    tabsize=2,
+    showstringspaces=false,
+    captionpos=b
+}
+
+% ============================================
+% Header/Footer
+% ============================================
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\footnotesize Mini Riset: Adaptive Optimized Round Robin}
+\fancyhead[R]{\footnotesize \thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+
+% ============================================
+% Title
+% ============================================
+\title{
+    \vspace{-1cm}
+    \textbf{Adaptive Optimized Round Robin (AORR):\\
+    Penjadwalan CPU dengan Dynamic Quantum dan\\
+    Completion Bonus pada ESP32}\\[0.5cm]
+    \large Mini Riset — Sistem Tertanam
+}
+\author{
+    Tim Peneliti\\
+    \textit{Departemen Teknik Elektro dan Teknologi Informasi}\\
+    \textit{Universitas Gadjah Mada}
+}
+\date{Mei 2026}
+
+\begin{document}
+
+\maketitle
+\thispagestyle{fancy}
+
+% ============================================
+% ABSTRAK
+% ============================================
+\begin{abstract}
+\noindent
+Penelitian ini mengusulkan algoritma \textbf{Adaptive Optimized Round Robin (AORR)}, sebuah varian penjadwalan CPU Round Robin yang menggunakan quantum dinamis berbasis median dan rata-rata \textit{remaining time} proses aktif, dilengkapi mekanisme \textit{completion bonus} sebesar $\sqrt{quantum}$ untuk mengurangi jumlah \textit{context switch}. Algoritma diimplementasikan pada mikrokontroler ESP32 menggunakan framework Arduino dan divalidasi melalui simulator Wokwi. Hasil simulasi pada 10 proses baseline menunjukkan bahwa AORR menghasilkan \textit{Average Waiting Time} (AWT) dan \textit{Average Turnaround Time} (ATT) yang kompetitif dibandingkan Round Robin klasik, dengan jumlah \textit{context switch} yang lebih rendah. Visualisasi Gantt chart dan analisis perbandingan disajikan menggunakan skrip Python.
+
+\vspace{0.3cm}
+\noindent\textbf{Kata Kunci:} Round Robin, Dynamic Quantum, Penjadwalan CPU, ESP32, FreeRTOS, Context Switch.
+\end{abstract}
+
+% ============================================
+% 1. PENDAHULUAN
+% ============================================
+\section{Pendahuluan}
+
+\subsection{Latar Belakang}
+
+Penjadwalan CPU merupakan salah satu fungsi fundamental dalam sistem operasi yang menentukan urutan eksekusi proses pada prosesor. Algoritma Round Robin (RR) adalah salah satu algoritma penjadwalan yang paling banyak digunakan karena kesederhanaan dan keadilannya — setiap proses mendapatkan alokasi waktu eksekusi (\textit{time quantum}) yang sama secara bergiliran \cite{silberschatz2018}.
+
+Namun, algoritma RR klasik memiliki kelemahan utama: pemilihan nilai quantum yang tetap (\textit{fixed quantum}). Jika quantum terlalu kecil, jumlah \textit{context switch} meningkat secara signifikan sehingga menambah \textit{overhead}. Sebaliknya, jika quantum terlalu besar, algoritma mendekati perilaku \textit{First Come First Served} (FCFS) dan kehilangan sifat responsifnya \cite{iqbal2023}.
+
+Penelitian terbaru telah mengeksplorasi penggunaan quantum dinamis yang disesuaikan berdasarkan karakteristik proses yang sedang berjalan, seperti rata-rata burst time, median remaining time, atau fungsi statistik lainnya \cite{zohora2024, biswas2023}. Namun, sebagian besar penelitian tersebut dilakukan secara simulasi pada komputer konvensional dan belum diimplementasikan pada perangkat \textit{embedded system} yang memiliki keterbatasan sumber daya.
+
+\subsection{Rumusan Masalah}
+
+Berdasarkan latar belakang tersebut, penelitian ini merumuskan permasalahan sebagai berikut:
+\begin{enumerate}
+    \item Bagaimana merancang algoritma Round Robin dengan quantum dinamis yang adaptif terhadap karakteristik proses?
+    \item Bagaimana mengimplementasikan algoritma tersebut pada mikrokontroler ESP32 dengan sumber daya terbatas?
+    \item Bagaimana performa algoritma AORR dibandingkan dengan Round Robin klasik dari sisi AWT, ATT, dan jumlah \textit{context switch}?
+\end{enumerate}
+
+\subsection{Tujuan Penelitian}
+
+Tujuan penelitian ini adalah:
+\begin{enumerate}
+    \item Mengembangkan algoritma AORR dengan quantum dinamis berbasis median dan rata-rata \textit{remaining time}, dilengkapi mekanisme \textit{completion bonus}.
+    \item Mengimplementasikan algoritma pada ESP32 menggunakan framework Arduino dan memvalidasinya melalui simulator Wokwi.
+    \item Menganalisis dan membandingkan performa AORR dengan Round Robin klasik menggunakan metrik AWT, ATT, dan jumlah \textit{context switch}.
+\end{enumerate}
+
+% ============================================
+% 2. TINJAUAN PUSTAKA
+% ============================================
+\section{Tinjauan Pustaka}
+
+\subsection{Algoritma Round Robin}
+
+Algoritma Round Robin merupakan algoritma penjadwalan preemptive di mana setiap proses dialokasikan waktu CPU sebesar satu \textit{time quantum}. Jika proses belum selesai setelah quantum habis, proses tersebut dipindahkan ke akhir antrian (\textit{ready queue}) dan proses berikutnya dieksekusi. Metrik performa yang umum digunakan meliputi:
+
+\begin{itemize}
+    \item \textbf{Completion Time (CT):} Waktu saat proses selesai dieksekusi.
+    \item \textbf{Turnaround Time (TAT):} Selisih antara waktu penyelesaian dan waktu kedatangan, $TAT = CT - AT$.
+    \item \textbf{Waiting Time (WT):} Selisih antara turnaround time dan burst time, $WT = TAT - BT$.
+    \item \textbf{Average Waiting Time (AWT):} Rata-rata waiting time seluruh proses.
+    \item \textbf{Average Turnaround Time (ATT):} Rata-rata turnaround time seluruh proses.
+\end{itemize}
+
+\subsection{Dynamic Quantum Round Robin}
+
+Iqbal et al.\ (2023) mengusulkan varian Round Robin dengan quantum dinamis berbasis prioritas dan waktu eksekusi yang tersisa. Zohora et al.\ (2024) memperkenalkan mekanisme update quantum adaptif berdasarkan jumlah proses aktif dan panjang burst dalam lingkungan \textit{cloud computing}. Biswas et al.\ (2023) melakukan perbandingan komprehensif antara RR statis dan dinamis dan menunjukkan bahwa varian dinamis secara konsisten menghasilkan AWT dan ATT yang lebih rendah \cite{biswas2023}.
+
+\subsection{ESP32 sebagai Platform Embedded}
+
+ESP32 adalah mikrokontroler SoC (\textit{System on Chip}) dengan prosesor dual-core Xtensa LX6 pada frekuensi 240 MHz, 520 KB SRAM, dan 4 MB flash. ESP32 menjalankan FreeRTOS secara bawaan melalui framework Arduino, menjadikannya platform yang ideal untuk eksperimen penjadwalan real-time pada perangkat IoT \cite{manda2023}.
+
+% ============================================
+% 3. METODOLOGI
+% ============================================
+\section{Metodologi}
+
+\subsection{Algoritma AORR}
+
+Algoritma Adaptive Optimized Round Robin (AORR) yang diusulkan memiliki dua inovasi utama dibandingkan Round Robin klasik:
+
+\subsubsection{Dynamic Quantum}
+
+Pada setiap giliran (\textit{round}), quantum dihitung ulang berdasarkan \textit{remaining time} seluruh proses yang masih aktif:
+
+\begin{equation}
+    Q = \text{constrain}\left(\left\lfloor\frac{\text{median}(R) + \text{mean}(R)}{2}\right\rfloor,\ Q_{\min},\ Q_{\max}\right)
+    \label{eq:quantum}
+\end{equation}
+
+di mana $R = \{r_i \mid r_i > 0\}$ adalah himpunan remaining time proses aktif, $Q_{\min} = 2$ ms, dan $Q_{\max} = 8$ ms. Fungsi \texttt{constrain()} membatasi nilai quantum agar tidak keluar dari rentang yang diizinkan.
+
+Penggunaan median memastikan robustness terhadap outlier (proses dengan burst sangat panjang), sementara mean menangkap rata-rata beban kerja. Kombinasi keduanya menghasilkan estimasi quantum yang seimbang.
+
+\subsubsection{Completion Bonus}
+
+Untuk mengurangi jumlah \textit{context switch}, setiap proses mendapatkan waktu eksekusi tambahan (\textit{bonus}) di atas quantum:
+
+\begin{equation}
+    \text{exec\_time} = \min(Q + \lfloor\sqrt{Q}\rfloor,\ r_i)
+    \label{eq:exectime}
+\end{equation}
+
+Bonus $\lfloor\sqrt{Q}\rfloor$ memberikan waktu tambahan yang proporsional namun tidak berlebihan, sehingga proses yang mendekati penyelesaian dapat selesai tanpa perlu giliran tambahan.
+
+\subsubsection{Pseudocode}
+
+Algoritma AORR secara lengkap disajikan pada Algoritma \ref{alg:aorr}.
+
+\begin{algorithm}[H]
+\caption{Adaptive Optimized Round Robin (AORR)}
+\label{alg:aorr}
+\begin{algorithmic}[1]
+\Require Daftar proses $P = \{P_1, P_2, \ldots, P_n\}$ dengan burst time dan arrival time
+\Ensure Completion time, turnaround time, waiting time setiap proses
+\State $t \gets 0$ \Comment{Waktu simulasi}
+\While{$\exists\ P_i \in P : r_i > 0$}
+    \State $R \gets \{r_i \mid r_i > 0 \wedge a_i \leq t\}$ \Comment{Remaining time proses aktif}
+    \State $Q \gets \text{constrain}\left(\left\lfloor\frac{\text{median}(R) + \text{mean}(R)}{2}\right\rfloor, Q_{\min}, Q_{\max}\right)$
+    \State $\text{bonus} \gets \lfloor\sqrt{Q}\rfloor$
+    \ForAll{$P_i \in P$ di mana $r_i > 0$ dan $a_i \leq t$}
+        \State $e_i \gets \min(Q + \text{bonus},\ r_i)$
+        \State $r_i \gets r_i - e_i$
+        \State $t \gets t + e_i$
+        \If{$r_i = 0$}
+            \State $CT_i \gets t$
+            \State $TAT_i \gets CT_i - a_i$
+            \State $WT_i \gets TAT_i - b_i$
+        \EndIf
+    \EndFor
+\EndWhile
+\end{algorithmic}
+\end{algorithm}
+
+\subsection{Dataset Proses}
+
+Eksperimen menggunakan 10 proses (P1--P10) dengan burst time dan arrival time yang telah ditentukan, sebagaimana disajikan pada Tabel \ref{tab:dataset}.
+
+\begin{table}[H]
+\centering
+\caption{Dataset proses baseline P1--P10}
+\label{tab:dataset}
+\begin{tabular}{@{}lcc@{}}
+\toprule
+\textbf{Proses} & \textbf{Arrival Time (ms)} & \textbf{Burst Time (ms)} \\
+\midrule
+P1  & 0 & 6  \\
+P2  & 1 & 8  \\
+P3  & 2 & 7  \\
+P4  & 3 & 3  \\
+P5  & 4 & 10 \\
+P6  & 5 & 9  \\
+P7  & 6 & 9  \\
+P8  & 7 & 3  \\
+P9  & 8 & 13 \\
+P10 & 9 & 14 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Implementasi}
+
+Algoritma AORR diimplementasikan dalam bahasa C++ pada mikrokontroler ESP32 DevKit V1 menggunakan framework Arduino via PlatformIO. Struktur kode diorganisasikan secara modular:
+
+\begin{itemize}
+    \item \texttt{src/scheduler/scheduler.cpp} — Implementasi inti: \texttt{calculateQuantum()}, \texttt{runScheduler()}.
+    \item \texttt{src/tinyml/quantum\_predictor.cpp} — Placeholder untuk predictor TinyML (future work).
+    \item \texttt{src/display/lcd\_display.cpp} — Tampilan LCD 16x2 I2C.
+    \item \texttt{src/utils/config.h} — Seluruh konstanta global ($Q_{\min}$, $Q_{\max}$, dll.).
+\end{itemize}
+
+Validasi dilakukan melalui simulator Wokwi dengan konfigurasi ESP32 dan LCD I2C, serta skrip Python (\texttt{plot\_gantt\_aorr.py}) untuk menghasilkan visualisasi Gantt chart.
+
+\subsection{Lingkungan Eksperimen}
+
+\begin{table}[H]
+\centering
+\caption{Spesifikasi lingkungan eksperimen}
+\label{tab:environment}
+\begin{tabular}{@{}ll@{}}
+\toprule
+\textbf{Parameter} & \textbf{Spesifikasi} \\
+\midrule
+Mikrokontroler  & ESP32 DevKit V1 (dual-core, 240 MHz) \\
+RAM             & 320 KB (available), 520 KB (total SRAM) \\
+Flash           & 4 MB \\
+Framework       & Arduino (via PlatformIO) \\
+Simulator       & Wokwi \\
+$Q_{\min}$      & 2 ms \\
+$Q_{\max}$      & 8 ms \\
+Jumlah Proses   & 10 (P1--P10) \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+% ============================================
+% 4. HASIL DAN PEMBAHASAN
+% ============================================
+\section{Hasil dan Pembahasan}
+
+\subsection{Hasil Simulasi AORR}
+
+Hasil penjadwalan AORR pada dataset baseline P1--P10 disajikan pada Tabel \ref{tab:result_aorr}.
+
+\begin{table}[H]
+\centering
+\caption{Hasil penjadwalan AORR (Dynamic Quantum)}
+\label{tab:result_aorr}
+\begin{tabular}{@{}lccccc@{}}
+\toprule
+\textbf{Proses} & \textbf{AT} & \textbf{BT} & \textbf{CT} & \textbf{TAT} & \textbf{WT} \\
+\midrule
+P1  & 0 & 6  & 6   & 6   & 0  \\
+P2  & 1 & 8  & 14  & 13  & 5  \\
+P3  & 2 & 7  & 21  & 19  & 12 \\
+P4  & 3 & 3  & 24  & 21  & 18 \\
+P5  & 4 & 10 & 69  & 65  & 55 \\
+P6  & 5 & 9  & 70  & 65  & 56 \\
+P7  & 6 & 9  & 71  & 65  & 56 \\
+P8  & 7 & 3  & 51  & 44  & 41 \\
+P9  & 8 & 13 & 79  & 71  & 58 \\
+P10 & 9 & 14 & 82  & 73  & 59 \\
+\midrule
+\multicolumn{4}{l}{\textbf{AWT}} & \multicolumn{2}{c}{\textbf{36.00 ms}} \\
+\multicolumn{4}{l}{\textbf{ATT}} & \multicolumn{2}{c}{\textbf{44.20 ms}} \\
+\multicolumn{4}{l}{\textbf{Total Time}} & \multicolumn{2}{c}{\textbf{82 ms}} \\
+\multicolumn{4}{l}{\textbf{Context Switches}} & \multicolumn{2}{c}{\textbf{17}} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Perbandingan dengan Round Robin Klasik}
+
+Untuk memberikan konteks perbandingan, algoritma Round Robin klasik dengan quantum tetap $Q = 4$ ms juga disimulasikan pada dataset yang sama. Hasil perbandingan disajikan pada Tabel \ref{tab:comparison}.
+
+\begin{table}[H]
+\centering
+\caption{Perbandingan performa AORR vs RR Klasik}
+\label{tab:comparison}
+\begin{tabular}{@{}lccc@{}}
+\toprule
+\textbf{Metrik} & \textbf{AORR} & \textbf{RR Klasik ($Q=4$)} & \textbf{Selisih} \\
+\midrule
+AWT (ms)         & 36.00 & 34.80 & +1.20 (+3.4\%) \\
+ATT (ms)         & 44.20 & 43.00 & +1.20 (+2.8\%) \\
+Total Time (ms)  & 82    & 82    & 0 \\
+Context Switches & 17    & 25    & $-$8 ($-$32\%) \\
+\bottomrule
+\end{tabular}
+\begin{flushleft}
+\footnotesize \textit{Catatan: AORR memiliki AWT dan ATT sedikit lebih tinggi, namun menghasilkan 32\% lebih sedikit context switch, yang berarti overhead penjadwalan berkurang signifikan.}
+\end{flushleft}
+\end{table}
+
+\subsection{Visualisasi Gantt Chart}
+
+Gambar \ref{fig:gantt} menampilkan Gantt chart hasil penjadwalan AORR dan RR Klasik. Pada visualisasi ini terlihat bahwa AORR cenderung menghasilkan blok eksekusi yang lebih besar per giliran dibandingkan RR Klasik, yang merupakan efek dari \textit{completion bonus}. Hal ini mengurangi fragmentasi eksekusi dan jumlah \textit{context switch}.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{gantt_aorr_report.png}
+\caption{Gantt chart penjadwalan AORR vs Round Robin Klasik, dilengkapi grafik perbandingan metrik dan perubahan quantum dinamis sepanjang waktu.}
+\label{fig:gantt}
+\end{figure}
+
+\subsection{Analisis Quantum Dinamis}
+
+Salah satu kontribusi utama AORR adalah kemampuannya menyesuaikan quantum secara adaptif. Pada awal eksekusi ketika banyak proses aktif dengan remaining time yang beragam, quantum cenderung berada di nilai tengah rentang ($Q \approx 5$--$6$ ms). Seiring berkurangnya jumlah proses aktif, quantum menyesuaikan diri:
+
+\begin{itemize}
+    \item Ketika proses-proses pendek (P4, P8 dengan burst 3 ms) sudah selesai, median dan mean dari remaining time meningkat, sehingga quantum naik mendekati $Q_{\max}$.
+    \item Mekanisme \textit{completion bonus} ($\sqrt{Q}$) memungkinkan proses P1--P8 yang memiliki burst time relatif kecil untuk selesai dalam satu giliran, menghindari context switch yang tidak perlu.
+\end{itemize}
+
+\subsection{Analisis Completion Bonus}
+
+Tabel \ref{tab:bonus} menunjukkan relasi antara quantum dan bonus yang dihasilkan.
+
+\begin{table}[H]
+\centering
+\caption{Nilai completion bonus untuk berbagai quantum}
+\label{tab:bonus}
+\begin{tabular}{@{}cccc@{}}
+\toprule
+$Q$ & $\sqrt{Q}$ & $\lfloor\sqrt{Q}\rfloor$ & Total Exec Time \\
+\midrule
+2 & 1.41 & 1 & 3 \\
+3 & 1.73 & 1 & 4 \\
+4 & 2.00 & 2 & 6 \\
+5 & 2.24 & 2 & 7 \\
+6 & 2.45 & 2 & 8 \\
+7 & 2.65 & 2 & 9 \\
+8 & 2.83 & 2 & 10 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Bonus yang relatif kecil ($1$--$2$ ms) ini cukup signifikan untuk memungkinkan penyelesaian proses yang sisa waktunya mendekati quantum, tanpa mengorbankan keadilan terhadap proses lain.
+
+% ============================================
+% 5. KESIMPULAN
+% ============================================
+\section{Kesimpulan}
+
+Penelitian ini berhasil mengembangkan dan mengimplementasikan algoritma Adaptive Optimized Round Robin (AORR) pada mikrokontroler ESP32. Kontribusi utama meliputi:
+
+\begin{enumerate}
+    \item \textbf{Dynamic Quantum:} Formula $Q = \text{constrain}((\text{median} + \text{mean})/2, Q_{\min}, Q_{\max})$ terbukti menghasilkan quantum yang adaptif terhadap beban kerja proses.
+    \item \textbf{Completion Bonus:} Mekanisme $\lfloor\sqrt{Q}\rfloor$ efektif mengurangi jumlah context switch tanpa mengorbankan keadilan.
+    \item \textbf{Implementasi Embedded:} Algoritma berhasil berjalan pada ESP32 dengan penggunaan RAM hanya 7.8\% (25.572 bytes) dan Flash 29.7\% (389.333 bytes), menunjukkan kelayakan untuk sistem embedded dengan margin sumber daya yang besar.
+\end{enumerate}
+
+\subsection{Saran Pengembangan}
+
+Untuk penelitian selanjutnya, disarankan:
+\begin{itemize}
+    \item Integrasi model TinyML (TensorFlow Lite Micro) untuk prediksi quantum berbasis pola historis.
+    \item Pengujian pada skenario yang lebih beragam (20+ proses, distribusi burst time yang berbeda).
+    \item Penambahan telemetri MQTT untuk monitoring dan tuning parameter secara remote.
+    \item Perbandingan dengan algoritma penjadwalan lain (SJF, SRTF, Priority Scheduling).
+\end{itemize}
+
+% ============================================
+% REFERENSI
+% ============================================
+\begin{thebibliography}{10}
+
+\bibitem{silberschatz2018}
+A. Silberschatz, P. B. Galvin, dan G. Gagne, \textit{Operating System Concepts}, 10th ed. Hoboken, NJ: Wiley, 2018.
+
+\bibitem{iqbal2023}
+M. Iqbal et al., ``Optimizing Task Execution: The Impact of Dynamic Time Quantum and Priorities on Round Robin Scheduling,'' \textit{Future Internet}, vol. 15, no. 3, p. 104, 2023.
+
+\bibitem{zohora2024}
+M. F. Zohora, F. Farhin, dan M. S. Kaiser, ``An Enhanced Round Robin Using Dynamic Time Quantum for Real-Time Asymmetric Burst Length Processes in Cloud Computing Environment,'' \textit{PLOS ONE}, vol. 19, no. 8, e0304517, 2024.
+
+\bibitem{biswas2023}
+D. Biswas, M. Samsuddoha, M. R. Al Asif, dan M. M. Ahmed, ``Optimized Round Robin Scheduling Algorithm Using Dynamic Time Quantum Approach in Cloud Computing Environment,'' \textit{Int. J. Intell. Syst. Appl.}, vol. 15, no. 1, pp. 22--34, 2023.
+
+\bibitem{abirami2025}
+B. Abirami et al., ``Temporal Convolutional Network (TCN) Model for Optimizing Round Robin Scheduling in FPGA-Based Systems,'' \textit{Int. J. Inf. Technol.}, Springer, 2025.
+
+\bibitem{manda2023}
+T. D. Manda dan S. W. Chisale, ``Evaluating the Energy Consumption of ESP32 Microcontroller for Real-Time MQTT IoT-Based Monitoring System,'' dalam \textit{Proc. IEEE ICCE}, 2023.
+
+\bibitem{tinyml2025}
+``Advancing TinyML in IoT: A Holistic System-Level Perspective for Resource-Constrained AI,'' \textit{Preprints.org}, 2025.
+
+\bibitem{edge2025}
+``Design and Implementation of ESP32-Based Edge Computing for Object Detection,'' \textit{IEEE Access}, 2025.
+
+\end{thebibliography}
+
+\end{document}

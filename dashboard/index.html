@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>AORR Dashboard — Real-Time Scheduler</title>
+  <meta name="description" content="Real-time dashboard for Adaptive Optimized Round Robin Scheduler on ESP32">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <!-- Header -->
+  <header id="header">
+    <div class="header-left">
+      <div class="logo-icon">⚡</div>
+      <div>
+        <h1>AORR Dashboard</h1>
+        <p class="subtitle">Adaptive Optimized Round Robin — ESP32 Real-Time Monitor</p>
+      </div>
+    </div>
+    <div class="header-right">
+      <div class="status-badge" id="statusBadge">
+        <span class="status-dot"></span>
+        <span class="status-text">Connecting...</span>
+      </div>
+      <button class="btn-restart" id="btnRestart" title="Restart Simulation">↻ Restart</button>
+    </div>
+  </header>
+
+  <!-- Metrics Cards -->
+  <section class="metrics-row" id="metricsRow">
+    <div class="metric-card" id="cardAWT">
+      <div class="metric-label">Avg Waiting Time</div>
+      <div class="metric-value" id="valAWT">—</div>
+      <div class="metric-unit">ms</div>
+    </div>
+    <div class="metric-card" id="cardATT">
+      <div class="metric-label">Avg Turnaround</div>
+      <div class="metric-value" id="valATT">—</div>
+      <div class="metric-unit">ms</div>
+    </div>
+    <div class="metric-card" id="cardTotal">
+      <div class="metric-label">Total Time</div>
+      <div class="metric-value" id="valTotal">—</div>
+      <div class="metric-unit">ms</div>
+    </div>
+    <div class="metric-card" id="cardCS">
+      <div class="metric-label">Context Switches</div>
+      <div class="metric-value" id="valCS">0</div>
+      <div class="metric-unit">switches</div>
+    </div>
+    <div class="metric-card" id="cardRound">
+      <div class="metric-label">Current Round</div>
+      <div class="metric-value" id="valRound">0</div>
+      <div class="metric-unit">round</div>
+    </div>
+    <div class="metric-card" id="cardQuantum">
+      <div class="metric-label">Current Quantum</div>
+      <div class="metric-value" id="valQuantum">—</div>
+      <div class="metric-unit">ms</div>
+    </div>
+  </section>
+
+  <!-- Main Grid -->
+  <main class="dashboard-grid">
+    <!-- Gantt Chart -->
+    <section class="card gantt-card" id="ganttCard">
+      <h2 class="card-title">📊 Real-Time Gantt Chart</h2>
+      <div class="gantt-container" id="ganttContainer">
+        <canvas id="ganttCanvas"></canvas>
+      </div>
+    </section>
+
+    <!-- Process Table -->
+    <section class="card table-card" id="tableCard">
+      <h2 class="card-title">📋 Process Table</h2>
+      <div class="table-scroll">
+        <table id="processTable">
+          <thead>
+            <tr>
+              <th>Process</th><th>AT</th><th>BT</th><th>Rem</th>
+              <th>CT</th><th>TAT</th><th>WT</th><th>Status</th>
+            </tr>
+          </thead>
+          <tbody id="processTableBody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- Quantum Timeline -->
+    <section class="card chart-card" id="quantumCard">
+      <h2 class="card-title">⚙️ Quantum Timeline</h2>
+      <canvas id="quantumChart"></canvas>
+    </section>
+
+    <!-- AORR vs RR Comparison -->
+    <section class="card chart-card" id="compareCard">
+      <h2 class="card-title">⚖️ AORR vs Round Robin Klasik</h2>
+      <canvas id="compareChart"></canvas>
+    </section>
+
+    <!-- Serial Log -->
+    <section class="card log-card" id="logCard">
+      <h2 class="card-title">🖥️ Serial Log</h2>
+      <div class="log-container" id="logContainer"></div>
+    </section>
+  </main>
+
+  <footer>
+    <p>AORR-IoT v1.0 — Adaptive Optimized Round Robin Scheduler • ESP32 + TinyML • Herian Perdana</p>
+  </footer>
+
+  <script src="app.js"></script>
+</body>
+</html>

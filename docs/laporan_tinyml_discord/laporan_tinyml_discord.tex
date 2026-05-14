@@ -1,0 +1,340 @@
+\documentclass[12pt,a4paper]{article}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[bahasa]{babel}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{float}
+\usepackage{geometry}
+\usepackage{hyperref}
+\usepackage{array}
+\usepackage{longtable}
+\usepackage{multirow}
+\usepackage{setspace}
+\usepackage{fancyhdr}
+\usepackage{xcolor}
+\usepackage{caption}
+\usepackage{subcaption}
+
+\geometry{margin=2.5cm}
+\onehalfspacing
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\footnotesize AORR-IoT TinyML Discord Webhook Report}
+\fancyhead[R]{\footnotesize \thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+
+\title{\textbf{Implementasi AORR-IoT pada ESP32 dengan TinyML Quantum Predictor dan Discord Webhook Telemetry}}
+\author{Laporan Implementasi dan Evaluasi\\PlatformIO -- ESP32 DevKit V1 -- Wokwi}
+\date{13 Mei 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Penelitian ini membahas implementasi \textit{Adaptive Optimized Round Robin} (AORR) pada ESP32 dengan dukungan prediksi quantum berbasis TinyML dan telemetri IoT berbasis Discord Webhook. Algoritma AORR menggunakan quantum dinamis hasil kombinasi median dan mean \textit{remaining time}, serta \textit{completion bonus} sebesar $\lfloor\sqrt{Q}\rfloor$ untuk menurunkan jumlah \textit{context switch}. Sistem diimplementasikan pada ESP32 DevKit V1 menggunakan Arduino via PlatformIO dan divalidasi pada simulator Wokwi. Hasil eksekusi baseline P1--P10 menunjukkan total waktu 82 ms, AWT 28.20 ms, ATT 36.40 ms, 12 \textit{context switch}, dan 2 round. Selain itu, pipeline TinyML dibangun dari dataset sintetis hasil simulasi scheduler, lalu dilatih menjadi model TensorFlow Lite Micro berukuran 4.0 KB. Hasil evaluasi menunjukkan dua skenario: model imitasi formula baseline mencapai akurasi 100\%, sedangkan model label \textit{bruteforce} menghasilkan akurasi pengujian 60\% dan lebih realistis untuk studi optimasi quantum.
+
+\vspace{0.2cm}
+\noindent\textbf{Kata kunci:} AORR, ESP32, TinyML, TensorFlow Lite Micro, Discord Webhook, Wokwi, Round Robin.
+\end{abstract}
+
+\section{Pendahuluan}
+Round Robin klasik menggunakan quantum tetap, sehingga pemilihan quantum yang tidak sesuai dapat meningkatkan overhead \textit{context switch} atau menurunkan responsivitas. Pada proyek ini digunakan AORR dengan quantum dinamis:
+\begin{equation}
+Q = \text{constrain}\left(\left\lfloor\frac{\text{median}(R)+\text{mean}(R)}{2}\right\rfloor, 2, 8\right)
+\end{equation}
+dan waktu eksekusi:
+\begin{equation}
+\text{exec\_time} = \min(Q + \lfloor\sqrt{Q}\rfloor, r_i)
+\end{equation}
+untuk mempercepat penyelesaian proses pendek dan menekan fragmentasi eksekusi.
+
+Pada versi akhir proyek, telemetri IoT tidak memakai MQTT, tetapi Discord Webhook berbasis HTTP POST karena konfigurasi lebih ringan untuk Wokwi. TinyML digunakan untuk memprediksi kelas quantum 2--8 berdasarkan state scheduler aktif.
+
+\section{Tujuan}
+\begin{enumerate}
+    \item Mengimplementasikan AORR pada ESP32 DevKit V1.
+    \item Mengintegrasikan TinyML quantum predictor berbasis TensorFlow Lite Micro.
+    \item Mengirim hasil scheduler ke Discord melalui webhook sebagai telemetri IoT.
+    \item Mengevaluasi akurasi model TinyML serta hasil eksekusi scheduler baseline.
+\end{enumerate}
+
+\section{Arsitektur Sistem}
+Arsitektur sistem terdiri dari komponen berikut:
+\begin{itemize}
+    \item \texttt{src/scheduler/} -- logika inti AORR.
+    \item \texttt{src/tinyml/} -- model \texttt{.tflite}, converter ke header C, dan runtime TFLite Micro.
+    \item \texttt{src/telemetry/discord\_webhook.cpp} -- koneksi Wi-Fi dan HTTP POST ke Discord.
+    \item \texttt{src/display/} -- LCD 16x2 I2C untuk status lokal.
+    \item \texttt{model\_training/} -- generator dataset, trainer model, converter TFLite, dan plotting.
+\end{itemize}
+
+Alur sistem:
+\begin{enumerate}
+    \item ESP32 inisialisasi Serial, LCD, dan TinyML predictor.
+    \item ESP32 terhubung ke Wi-Fi \texttt{Wokwi-GUEST}.
+    \item Scheduler memproses dataset baseline P1--P10.
+    \item Saat proses selesai, metrik dikirim ke Discord webhook.
+    \item Setelah seluruh proses selesai, ringkasan akhir dikirim ke Discord.
+\end{enumerate}
+
+\section{Metodologi Dataset TinyML}
+\subsection{Sumber Data}
+Dataset TinyML tidak berasal dari datasheet sensor publik. Dataset dibangkitkan sendiri melalui simulasi AORR, karena masalah yang dipelajari adalah prediksi quantum scheduler, bukan pembacaan sensor fisik.
+
+Empat fitur input model:
+\begin{enumerate}
+    \item \texttt{n\_active}
+    \item \texttt{median\_rem}
+    \item \texttt{mean\_rem}
+    \item \texttt{max\_rem}
+\end{enumerate}
+Label target:
+\begin{itemize}
+    \item \texttt{optimal\_quantum} pada rentang 2--8 ms.
+\end{itemize}
+
+\subsection{Referensi Publik}
+Referensi publik yang dipakai:
+\begin{itemize}
+    \item ESP32 Datasheet: \url{https://www.espressif.com/sites/default/files/documentation/esp32_datasheet_en.pdf}
+    \item TensorFlow Lite for Microcontrollers: \url{https://www.tensorflow.org/lite/microcontrollers}
+    \item Wokwi ESP32 DevKit V1: \url{https://docs.wokwi.com/parts/wokwi-esp32-devkit-v1}
+    \item Discord Webhook Docs: \url{https://discord.com/developers/docs/resources/webhook}
+\end{itemize}
+
+\subsection{Cara Olah Data}
+Tahapan olah data:
+\begin{enumerate}
+    \item Generate dataset sintetis via \texttt{generate\_training\_data.py}.
+    \item Validasi rentang fitur dan distribusi label.
+    \item Split data menjadi train/validation/test = 70/15/15.
+    \item Train model klasifikasi 7 kelas quantum (Q2--Q8).
+    \item Evaluasi dengan akurasi, \textit{classification report}, dan confusion matrix.
+    \item Konversi model ke \texttt{.tflite} dan ke \texttt{quantum\_model.h}.
+    \item Jalankan inferensi pada ESP32 menggunakan TensorFlow Lite Micro.
+\end{enumerate}
+
+\section{Eksperimen TinyML}
+\subsection{Dataset Formula Baseline}
+Dataset formula baseline dibangkitkan dengan label:
+\begin{equation}
+Q = \text{constrain}\left(\left\lfloor\frac{\text{median}+\text{mean}}{2}\right\rfloor, 2, 8\right)
+\end{equation}
+Jumlah sampel: 8469.
+
+Distribusi label formula ditunjukkan pada Gambar~\ref{fig:formula_label}. Fitur dan korelasi juga divisualisasikan pada Gambar~\ref{fig:formula_hist} dan Gambar~\ref{fig:formula_corr}.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.72\textwidth]{figures/formula_label_distribution.png}
+\caption{Distribusi label quantum pada dataset formula.}
+\label{fig:formula_label}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.9\textwidth]{figures/formula_feature_histograms.png}
+\caption{Histogram fitur pada dataset formula.}
+\label{fig:formula_hist}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.72\textwidth]{figures/formula_correlation_heatmap.png}
+\caption{Heatmap korelasi fitur pada dataset formula.}
+\label{fig:formula_corr}
+\end{figure}
+
+\subsection{Hasil Training Formula}
+Arsitektur model:
+\begin{itemize}
+    \item Dense(16, ReLU)
+    \item Dense(16, ReLU)
+    \item Dense(7, Softmax)
+\end{itemize}
+
+Hasil evaluasi formula:
+\begin{table}[H]
+\centering
+\caption{Evaluasi model TinyML pada dataset formula}
+\begin{tabular}{@{}lc@{}}
+\toprule
+Metrik & Nilai \\
+\midrule
+Train Accuracy & 1.0000 \\
+Validation Accuracy & 1.0000 \\
+Test Accuracy & 1.0000 \\
+Ukuran model TFLite & 4.0 KB \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Hasil ini menunjukkan model berhasil meniru formula baseline secara sempurna karena label bersifat deterministik.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.9\textwidth]{figures/formula_training_history.png}
+\caption{Kurva training dan validation pada dataset formula.}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.72\textwidth]{figures/formula_confusion_matrix.png}
+\caption{Confusion matrix dataset formula (diagonal sempurna).}
+\end{figure}
+
+\subsection{Dataset Bruteforce}
+Untuk skenario yang lebih realistis, label juga dibangkitkan dengan pendekatan \textit{bruteforce 1-step lookahead}. Untuk setiap kandidat quantum 2--8, dipilih skor terbaik berdasarkan jumlah proses yang selesai pada round tersebut dan pengurangan total beban eksekusi.
+
+Jumlah sampel bruteforce: 8400.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.72\textwidth]{figures/bruteforce_label_distribution.png}
+\caption{Distribusi label quantum pada dataset bruteforce.}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.9\textwidth]{figures/bruteforce_feature_histograms.png}
+\caption{Histogram fitur pada dataset bruteforce.}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.72\textwidth]{figures/bruteforce_correlation_heatmap.png}
+\caption{Heatmap korelasi fitur pada dataset bruteforce.}
+\end{figure}
+
+\subsection{Hasil Training Bruteforce}
+Hasil evaluasi dataset bruteforce:
+\begin{table}[H]
+\centering
+\caption{Evaluasi model TinyML pada dataset bruteforce}
+\begin{tabular}{@{}lc@{}}
+\toprule
+Metrik & Nilai \\
+\midrule
+Test Accuracy & 0.60 \\
+Macro Precision & 0.67 \\
+Macro Recall & 0.53 \\
+Macro F1-Score & 0.54 \\
+Ukuran model TFLite & 4.0 KB \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Per kelas, Q7 dan Q8 merupakan kelas yang paling sulit dibedakan. Hal ini menunjukkan bahwa skenario bruteforce lebih menantang dan lebih realistis sebagai studi optimasi.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.9\textwidth]{figures/bruteforce_training_history.png}
+\caption{Kurva training dan validation pada dataset bruteforce.}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.72\textwidth]{figures/bruteforce_confusion_matrix.png}
+\caption{Confusion matrix dataset bruteforce.}
+\end{figure}
+
+\section{Hasil Implementasi ESP32 dan Discord Webhook}
+Sistem berhasil dibangun di ESP32 dengan TensorFlow Lite Micro aktif. Hasil build terakhir:
+\begin{itemize}
+    \item RAM: 18.7\% (61388 bytes dari 327680 bytes)
+    \item Flash: 93.5\% (1225053 bytes dari 1310720 bytes)
+    \item Status: \texttt{SUCCESS}
+\end{itemize}
+
+Webhook Discord menerima event berikut:
+\begin{enumerate}
+    \item Pesan boot: \texttt{AORR Scheduler Started}
+    \item Notifikasi proses selesai P1--P10
+    \item Ringkasan akhir scheduler
+\end{enumerate}
+
+\subsection{Ringkasan Event Discord}
+Berdasarkan hasil webhook yang diterima pada 13 Mei 2026, urutan penyelesaian proses adalah sebagai berikut.
+
+\begin{table}[H]
+\centering
+\caption{Hasil telemetry Discord untuk baseline P1--P10}
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+Proses & CT (ms) & TAT (ms) & WT (ms) & Quantum (ms) \\
+\midrule
+P1 & 6 & 6 & 0 & 8 \\
+P2 & 14 & 13 & 5 & 8 \\
+P3 & 21 & 19 & 12 & 8 \\
+P4 & 24 & 21 & 18 & 8 \\
+P5 & 34 & 30 & 20 & 8 \\
+P6 & 43 & 38 & 29 & 8 \\
+P7 & 52 & 46 & 37 & 8 \\
+P8 & 55 & 48 & 45 & 8 \\
+P9 & 78 & 70 & 57 & 3 \\
+P10 & 82 & 73 & 59 & 3 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Ringkasan akhir Discord:
+\begin{table}[H]
+\centering
+\caption{Summary akhir scheduler dari Discord webhook}
+\begin{tabular}{@{}lc@{}}
+\toprule
+Metrik & Nilai \\
+\midrule
+Mode & TinyML \\
+Average Waiting Time (AWT) & 28.20 ms \\
+Average Turnaround Time (ATT) & 36.40 ms \\
+Total Time & 82 ms \\
+Context Switches & 12 \\
+Rounds & 2 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Analisis Hasil Scheduler}
+Hasil telemetry menunjukkan bahwa:
+\begin{enumerate}
+    \item P1--P8 selesai pada round awal dengan quantum 8 ms, menunjukkan efek \textit{completion bonus} yang kuat.
+    \item P9 dan P10 diselesaikan pada round berikutnya dengan quantum 3 ms.
+    \item Total time tetap 82 ms, sesuai target baseline total waktu.
+    \item AWT dan ATT sangat dekat dengan baseline referensi, meskipun terdapat deviasi kecil pada P9 sehingga AWT menjadi 28.20 ms dan ATT 36.40 ms.
+\end{enumerate}
+
+Deviasi kecil ini masih dapat diterima karena runtime TinyML, pembulatan integer, dan urutan eksekusi round akhir memengaruhi hasil mikro pada implementasi nyata.
+
+\section{Pembahasan}
+Terdapat dua temuan utama.
+
+Pertama, model TinyML yang dilatih dari label formula mencapai akurasi sempurna. Ini baik untuk menunjukkan bahwa TinyML dapat mengaproksimasi formula baseline dalam ukuran model kecil. Namun, skenario ini belum cukup untuk klaim optimasi karena label berasal dari aturan deterministik.
+
+Kedua, model bruteforce memberi gambaran yang lebih realistis. Akurasi 60\% menunjukkan bahwa prediksi quantum adaptif pada state scheduler tidak sepenuhnya trivial. Ini lebih kuat untuk pembahasan akademik terkait optimasi, meskipun masih membutuhkan peningkatan pada definisi label, penyeimbangan data, dan arsitektur model.
+
+Dari sisi IoT, penggunaan Discord webhook terbukti jauh lebih sederhana dibanding MQTT untuk simulasi Wokwi. Telemetri berhasil dikirim tanpa kebutuhan broker, topic, atau port forwarding khusus. Dengan demikian, solusi ini tetap memenuhi karakteristik IoT: perangkat edge mengirim data ke endpoint cloud melalui jaringan.
+
+\section{Kesimpulan}
+Kesimpulan implementasi ini adalah sebagai berikut:
+\begin{enumerate}
+    \item AORR berhasil diimplementasikan pada ESP32 dan tervalidasi di Wokwi.
+    \item TinyML quantum predictor berhasil dibangun, dilatih, dikonversi ke TFLite Micro, dan dijalankan pada ESP32.
+    \item Telemetri IoT berhasil dikirim ke Discord webhook menggunakan HTTP POST.
+    \item Pada baseline P1--P10, sistem menghasilkan AWT 28.20 ms, ATT 36.40 ms, total time 82 ms, 12 context switch, dan 2 round.
+    \item Model formula cocok untuk imitasi baseline, sedangkan model bruteforce lebih cocok untuk pembahasan optimasi yang realistis.
+\end{enumerate}
+
+\section{Saran}
+Pengembangan berikutnya disarankan:
+\begin{enumerate}
+    \item Menekan ukuran firmware karena flash usage sudah mencapai 93.5\%.
+    \item Menggunakan label optimum multi-step, bukan 1-step lookahead, untuk dataset TinyML.
+    \item Menambah validasi pada lebih banyak dataset proses dan skenario arrival time.
+    \item Membuat dashboard web tambahan bila diperlukan visualisasi selain Discord.
+\end{enumerate}
+
+\end{document}
